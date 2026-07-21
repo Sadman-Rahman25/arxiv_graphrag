@@ -25,7 +25,11 @@ sys.path.insert(0, str(ROOT / "src"))
 
 logging.getLogger("neo4j").setLevel(logging.ERROR)
 
-load_dotenv()
+# .env optional - HF Spaces sets env vars directly
+try:
+    load_dotenv()
+except Exception:
+    pass
 
 # ---- Project paths
 EVAL_DIR = ROOT / "eval"
@@ -554,7 +558,7 @@ html, body, [class*="css"], .stMarkdown, p, span, div, label {
     font-weight: 600;
 }
 .cmp-table tr.current td:first-child::before {
-    content: "▸ ";
+    content: "> ";
     color: var(--mint);
 }
 
@@ -786,7 +790,11 @@ def get_runtime():
 # RUNTIME
 # ===========================================================
 
-def run_live_query(question: str, retriever: str, top_k: int = 10) -> dict:
+def run_live_query(question, retriever: str, top_k: int = 10) -> dict:
+    # Defensive: ensure question is a string
+    if isinstance(question, (list, tuple)):
+        question = question[0] if question else ""
+    question = str(question).strip()
     from retrieve_vector import vector_search
     from retrieve_graph import graph_search
     from retrieve_dual import dual_search
@@ -814,6 +822,11 @@ def run_live_query(question: str, retriever: str, top_k: int = 10) -> dict:
 
     context, lookup = format_context(driver, results)
 
+    # Defensive: context can be a list under some retrieval paths
+    if isinstance(context, (list, tuple)):
+        context = "\n".join(str(x) for x in context)
+    context = str(context)
+
     if retriever == "dual_v2":
         from run_modified_prompt import build_papers_block, generate_answer as gen_v2
         papers_block = build_papers_block(driver, results, lookup)
@@ -831,7 +844,10 @@ def run_live_query(question: str, retriever: str, top_k: int = 10) -> dict:
             "lookup": lookup,
         }
     else:
-        answer_record = generate_cited_answer(question, results, context, lookup)
+        answer_record = generate_cited_answer(question, context)
+        # Merge in retrieved papers + lookup so downstream rendering has them
+        answer_record["retrieved"] = results
+        answer_record["lookup"] = lookup
 
     return answer_record
 
@@ -892,13 +908,13 @@ def render_stats() -> None:
     <div class="stat-icon">P</div>
     <div class="stat-label">Indexed papers</div>
     <div class="stat-value">3,500</div>
-    <div class="stat-delta">66,089 edges</div>
+    <div class="stat-delta">34,343 edges</div>
   </div>
   <div class="stat-card">
     <div class="stat-icon">R</div>
     <div class="stat-label">Retrievers</div>
     <div class="stat-value">4</div>
-    <div class="stat-delta">v · g · d · d2</div>
+    <div class="stat-delta">v &middot; g &middot; d &middot; d2</div>
   </div>
   <div class="stat-card featured">
     <div class="stat-icon">F</div>
@@ -907,7 +923,7 @@ def render_stats() -> None:
     <div class="stat-delta up">dual_v2 vs dual</div>
   </div>
   <div class="stat-card">
-    <div class="stat-icon">ρ</div>
+    <div class="stat-icon">Ï</div>
     <div class="stat-label">Conf-Cov corr</div>
     <div class="stat-value">0.480</div>
     <div class="stat-delta">p &lt; 0.001</div>
@@ -917,7 +933,7 @@ def render_stats() -> None:
 
 
 def render_question_display(question: str, qid: str | None, regime: str | None) -> None:
-    label = f"{qid} · {regime}" if qid and regime else (qid or "Custom question")
+    label = f"{qid} &middot; {regime}" if qid and regime else (qid or "Custom question")
     st.markdown(f"""
 <div class="question-display">
   <div class="question-display-label">{_esc(label)}</div>
@@ -928,7 +944,7 @@ def render_question_display(question: str, qid: str | None, regime: str | None) 
 
 def render_answer(record: dict, retriever: str) -> None:
     answer = record.get("answer", "(no answer)")
-    confidence = record.get("confidence", "—")
+    confidence = record.get("confidence", "-")
     citations = record.get("citations", []) or []
     n_cites = len(citations)
 
@@ -939,7 +955,7 @@ def render_answer(record: dict, retriever: str) -> None:
 <div class="answer-card">
   <div class="answer-head">
     <span class="{badge_class}">{retriever}</span>
-    <span class="conf-meta">{_esc(confidence)} · {n_cites} citation{'s' if n_cites != 1 else ''}</span>
+    <span class="conf-meta">{_esc(confidence)} &middot; {n_cites} citation{'s' if n_cites != 1 else ''}</span>
   </div>
   <div class="answer-text"><p>{answer_html}</p></div>
 </div>
@@ -954,7 +970,7 @@ def render_metrics_strip(qid: str, retriever: str) -> None:
 
     def fmt(val, kind="default"):
         if val is None:
-            return '<span class="val muted">—</span>'
+            return '<span class="val muted">-</span>'
         cls = ""
         if kind == "perf":
             if val >= 0.7: cls = "mint"
@@ -1002,23 +1018,28 @@ def render_papers(record: dict) -> None:
     driver = rt["driver"]
 
     def fetch_abstract(pid):
+        # Defensive: pid can arrive as a list from merged retrieval results
+        if isinstance(pid, (list, tuple)):
+            pid = pid[0] if pid else ""
+        pid = str(pid)
+        if not pid:
+            return ""
         with driver.session() as s:
             row = s.run(
                 "MATCH (p:Paper {paperId: $pid}) RETURN p.abstract AS abstract",
                 pid=pid
             ).single()
             return (row["abstract"] if row else None) or ""
-
     for paper in retrieved:
         pid = paper.get("paperId", "")
-        tag = pid_to_tag.get(pid, "—")
+        tag = pid_to_tag.get(pid, "-")
         title = paper.get("title", "(no title)")
         year = paper.get("year", "")
         cite_count = paper.get("citationCount", 0)
         is_cited = pid in cited_pids
 
         abstract = fetch_abstract(pid)
-        abstract_preview = abstract[:220] + ("…" if len(abstract) > 220 else "")
+        abstract_preview = abstract[:220] + ("-¦" if len(abstract) > 220 else "")
 
         tag_class = "paper-tag" if is_cited else "paper-tag uncited"
         card_class = "paper cited" if is_cited else "paper"
@@ -1049,9 +1070,9 @@ def render_comparison_table(qid: str, current_retriever: str) -> None:
         r10 = m.get("r10")
         faith = m.get("faith")
         cov = m.get("cov")
-        r10_str = f"{r10:.3f}" if r10 is not None else "—"
-        faith_str = f"{faith:.3f}" if faith is not None else "—"
-        cov_str = f"{cov:.3f}" if cov is not None else "—"
+        r10_str = f"{r10:.3f}" if r10 is not None else "-"
+        faith_str = f"{faith:.3f}" if faith is not None else "-"
+        cov_str = f"{cov:.3f}" if cov is not None else "-"
 
         row_class = "current" if ret == current_retriever else ""
 
@@ -1085,7 +1106,7 @@ def render_subgraph(record: dict) -> None:
     try:
         from pyvis.network import Network
     except ImportError:
-        st.info("pyvis not installed — skipping graph view.")
+        st.info("pyvis not installed - skipping graph view.")
         return
 
     retrieved = record.get("retrieved", []) or []
@@ -1122,6 +1143,10 @@ def render_subgraph(record: dict) -> None:
 
     for paper in retrieved:
         pid = paper.get("paperId")
+        # Defensive: pid can be a list from merged retrieval results
+        if isinstance(pid, (list, tuple)):
+            pid = pid[0] if pid else ""
+        pid = str(pid)
         if not pid:
             continue
         tag = pid_to_tag.get(pid, "?")
@@ -1131,7 +1156,7 @@ def render_subgraph(record: dict) -> None:
 
         color = "#b8e6d4" if is_cited else "#262a2f"
         border = "#8ec8b3" if is_cited else "#363a40"
-        size = 28 if is_cited else 14
+        size = 40 if is_cited else 22
 
         title_html = f"{tag}: {title}\n({year})"
         net.add_node(
@@ -1140,15 +1165,118 @@ def render_subgraph(record: dict) -> None:
             title=title_html,
             color={"background": color, "border": border},
             size=size,
-            font={"face": "JetBrains Mono", "size": 13, "color": "#0d0e10" if is_cited else "#8a9099"},
+            font={"face": "Arial", "size": 16, "color": "#0d0e10" if is_cited else "#ffffff", "strokeWidth": 0},
         )
 
     for src, dst in edges:
-        net.add_edge(src, dst, color="#363a40", width=1)
+        net.add_edge(src, dst, color="#5c6168", width=2)
+
+    if len(edges) == 0:
+        st.markdown(
+            '<div style="font-family: JetBrains Mono, monospace; font-size: 11px; '
+            'color: var(--text-mute); letter-spacing: 0.06em; text-align: center; '
+            'padding: 20px 0;">No citation edges between retrieved papers</div>',
+            unsafe_allow_html=True
+        )
 
     html_str = net.generate_html(notebook=False)
     st.components.v1.html(html_str, height=400, scrolling=False)
 
+
+
+
+def render_subgraph_summary(record: dict) -> None:
+    """Render a legend + citation pairs list for the subgraph."""
+    retrieved = record.get("retrieved", []) or []
+    lookup = record.get("lookup", {}) or {}
+    citations = record.get("citations", []) or []
+    if not retrieved:
+        return
+
+    pid_to_tag = {pid: tag for tag, pid in lookup.items()}
+    cited_pids = {c.get("paperId") for c in citations if isinstance(c, dict)}
+    retrieved_pids = {p.get("paperId") for p in retrieved}
+
+    # Get citation pairs from Neo4j
+    rt = get_runtime()
+    driver = rt["driver"]
+    edges = []
+    with driver.session() as s:
+        result = s.run("""
+            MATCH (a:Paper)-[:CITES]->(b:Paper)
+            WHERE a.paperId IN $pids AND b.paperId IN $pids
+            RETURN a.paperId AS src, b.paperId AS dst
+        """, pids=list(retrieved_pids))
+        edges = [(row["src"], row["dst"]) for row in result]
+
+    n_nodes = len(retrieved)
+    n_cited = len(cited_pids & retrieved_pids)
+    n_edges = len(edges)
+
+    # Header
+    st.markdown(f"""
+<div class="sec-head" style="margin-top: 24px;">
+  <div class="sec-head-title">Subgraph legend</div>
+  <div class="sec-head-action">{n_nodes} nodes &middot; {n_cited} cited &middot; {n_edges} edges</div>
+</div>
+""", unsafe_allow_html=True)
+
+    # Nodes list card
+    node_rows = []
+    for paper in retrieved:
+        pid = paper.get("paperId", "")
+        tag = pid_to_tag.get(pid, "-")
+        title = paper.get("title", "(no title)")
+        title_short = title[:75] + ("..." if len(title) > 75 else "")
+        is_cited = pid in cited_pids
+
+        if is_cited:
+            tag_html = f'<span class="pill cited" style="min-width: 32px; text-align: center; font-family: JetBrains Mono, monospace;">{_esc(tag)}</span>'
+        else:
+            tag_html = f'<span class="pill year" style="min-width: 32px; text-align: center; font-family: JetBrains Mono, monospace;">{_esc(tag)}</span>'
+
+        title_style = "color: var(--text);" if is_cited else "color: var(--text-dim);"
+        node_rows.append(
+            f'<div style="display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line);">'
+            f'{tag_html}'
+            f'<span style="font-size: 13px; {title_style} font-family: Inter, sans-serif; line-height: 1.4;">{_esc(title_short)}</span>'
+            f'</div>'
+        )
+
+    nodes_html = "".join(node_rows)
+    st.markdown(f"""
+<div style="background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 12px;">
+  <div style="font-family: JetBrains Mono, monospace; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-mute); margin-bottom: 8px;">Nodes</div>
+  {nodes_html}
+</div>
+""", unsafe_allow_html=True)
+
+    # Edges list card (only if there are edges)
+    if edges:
+        pid_to_title = {p.get("paperId"): p.get("title", "?") for p in retrieved}
+        edge_rows = []
+        for src, dst in edges:
+            src_tag = pid_to_tag.get(src, "-")
+            dst_tag = pid_to_tag.get(dst, "-")
+            src_title = pid_to_title.get(src, "?")
+            dst_title = pid_to_title.get(dst, "?")
+            src_short = src_title[:35] + ("..." if len(src_title) > 35 else "")
+            dst_short = dst_title[:35] + ("..." if len(dst_title) > 35 else "")
+            edge_rows.append(
+                f'<div style="padding: 8px 0; border-bottom: 1px solid var(--line); font-family: JetBrains Mono, monospace; font-size: 12px;">'
+                f'<span style="color: var(--mint);">[{_esc(src_tag)}]</span> '
+                f'<span style="color: var(--text-dim);">-></span> '
+                f'<span style="color: var(--mint);">[{_esc(dst_tag)}]</span> '
+                f'<span style="color: var(--text-dim); font-family: Inter, sans-serif; margin-left: 8px;">{_esc(src_short)} cites {_esc(dst_short)}</span>'
+                f'</div>'
+            )
+        edges_html = "".join(edge_rows)
+        st.markdown(f"""
+<div style="background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 12px;">
+  <div style="font-family: JetBrains Mono, monospace; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-mute); margin-bottom: 8px;">Citation links</div>
+  {edges_html}
+</div>
+""", unsafe_allow_html=True)
 
 # ===========================================================
 # CALLBACKS
@@ -1166,7 +1294,7 @@ def use_example(example_text: str) -> None:
 st.set_page_config(
     page_title="arxiv-graphrag",
     layout="wide",
-    page_icon="◆",
+    page_icon="-†",
     initial_sidebar_state="collapsed",
 )
 inject_theme()
@@ -1211,7 +1339,7 @@ selected_regime = None
 if mode == "Browse gold":
     qid_options = sorted(gold.keys())
     qid_labels = [
-        f"{qid} — {gold[qid]['question'][:60]}{'...' if len(gold[qid]['question']) > 60 else ''}"
+        f"{qid} - {gold[qid]['question'][:60]}{'...' if len(gold[qid]['question']) > 60 else ''}"
         for qid in qid_options
     ]
     qid_idx = st.selectbox(
@@ -1292,7 +1420,7 @@ if submit:
         if is_gold and selected_qid:
             st.markdown(
                 f'<div class="sec-head">'
-                f'<div class="sec-head-title">Result · {selected_qid}</div>'
+                f'<div class="sec-head-title">Result &middot; {selected_qid}</div>'
                 f'<div class="sec-head-action">eval metrics</div>'
                 f'</div>',
                 unsafe_allow_html=True
@@ -1314,7 +1442,7 @@ if submit:
         n_cited = len(record.get("citations", []))
         st.markdown(
             f'<div class="sec-head">'
-            f'<div class="sec-head-title">Retrieved · {n_papers} papers</div>'
+            f'<div class="sec-head-title">Retrieved &middot; {n_papers} papers</div>'
             f'<div class="sec-head-action">{n_cited} cited</div>'
             f'</div>',
             unsafe_allow_html=True
@@ -1330,12 +1458,13 @@ if submit:
             unsafe_allow_html=True
         )
         render_subgraph(record)
+        render_subgraph_summary(record)
 
         # Comparison table (gold only)
         if is_gold and selected_qid:
             st.markdown(
                 f'<div class="sec-head">'
-                f'<div class="sec-head-title">Cross-retriever · {selected_qid}</div>'
+                f'<div class="sec-head-title">Cross-retriever &middot; {selected_qid}</div>'
                 f'<div class="sec-head-action">all 4</div>'
                 f'</div>',
                 unsafe_allow_html=True
@@ -1348,7 +1477,7 @@ st.markdown("""
             font-family: 'JetBrains Mono', monospace; font-size: 10px;
             letter-spacing: 0.1em; color: var(--text-mute); text-align: center;
             text-transform: uppercase;">
-· arxiv-graphrag · 
+&middot; arxiv-graphrag &middot; 
 <a href="https://github.com/Sadman-Rahman25/arxiv_graphrag"
    style="color: var(--mint); text-decoration: none;">source on github</a>
 </div>

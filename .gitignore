@@ -16,3 +16,8 @@ data/embeddings/*.jsonl
 data/llm_cache/*.jsonl
 
 eval/judge_cache.jsonl
+
+check_edges.py
+check_local.py
+check_paperids.py
+test_auradb.py

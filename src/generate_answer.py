@@ -55,15 +55,18 @@ The "citations" list should include every [Pn] tag that appears in your answer, 
 
 
 def _cache_key(model, question, context):
+    # Defensive: coerce everything to string before hashing
+    def _to_str(x):
+        if isinstance(x, (list, tuple)):
+            return "\n".join(str(y) for y in x)
+        return str(x)
     h = hashlib.sha256()
-    h.update(model.encode())
+    h.update(_to_str(model).encode())
     h.update(b"||")
-    h.update(question.encode())
+    h.update(_to_str(question).encode())
     h.update(b"||")
-    h.update(context.encode())
+    h.update(_to_str(context).encode())
     return h.hexdigest()
-
-
 def _load_cache():
     if not CACHE_FILE.exists():
         return {}

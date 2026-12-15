@@ -43,7 +43,7 @@ RESULTS_DIR = EVAL_DIR / "results"
 
 RETRIEVER_TAG = "dual_v2"
 SOURCE_RETRIEVER = "dual"  # reuse the dual retriever's retrieved papers
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+from llm_config import DEFAULT_MODEL, chat_json
 
 # ----------------------------- prompt -----------------------------
 
@@ -157,13 +157,12 @@ def generate_answer(client, model, question, papers_block, retries=2):
     last_err = None
     for attempt in range(retries + 1):
         try:
-            completion = client.chat.completions.create(
-                model=model,
-                messages=[
+            completion = chat_json(
+                client, model,
+                [
                     {"role": "system", "content": DUAL_V2_SYSTEM},
                     {"role": "user", "content": user_msg},
                 ],
-                response_format={"type": "json_object"},
                 temperature=0.0,
                 max_tokens=1500,
             )

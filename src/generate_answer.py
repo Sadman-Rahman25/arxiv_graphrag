@@ -1,6 +1,6 @@
 """Day 6 - Groq-backed answer generation with citation contract.
 
-Takes a question and a formatted context block, calls Groq Llama-3.3-70B
+Takes a question and a formatted context block, calls Groq (default openai/gpt-oss-120b, see llm_config.py)
 with a strict JSON output schema, and returns:
   {answer: str, citations: [str], confidence: str, model: str, cached: bool}
 
@@ -24,10 +24,11 @@ from pathlib import Path
 from groq import Groq
 from dotenv import load_dotenv
 
+from llm_config import DEFAULT_MODEL, chat_json
+
 load_dotenv()
 
 GROQ_API_KEY  = os.getenv("GROQ_API_KEY")
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
 CACHE_FILE    = Path("data/llm_cache/qa_cache.jsonl")
 CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
 
@@ -133,13 +134,12 @@ def generate_cited_answer(
     last_error = None
     for attempt in range(retries + 1):
         try:
-            completion = client.chat.completions.create(
-                model=model,
-                messages=[
+            completion = chat_json(
+                client, model,
+                [
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user",   "content": user_message},
                 ],
-                response_format={"type": "json_object"},
                 temperature=temperature,
                 max_tokens=max_tokens,
             )

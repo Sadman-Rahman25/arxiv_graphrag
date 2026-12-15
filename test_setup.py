@@ -10,9 +10,9 @@ print("Testing Groq...")
 from groq import Groq
 client = Groq()
 resp = client.chat.completions.create(
-    model="llama-3.3-70b-versatile",
+    model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
     messages=[{"role": "user", "content": "Say 'ready' if you can hear me."}],
-    max_tokens=10,
+    max_tokens=300,  # gpt-oss reasons before answering; 10 tokens returns empty
 )
 print(f"  Groq response: {resp.choices[0].message.content}")
 

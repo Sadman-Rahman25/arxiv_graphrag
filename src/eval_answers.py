@@ -55,7 +55,7 @@ CACHE_FILE    = Path("eval/judge_cache.jsonl")
 RESULTS_DIR   = Path("eval/results")
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-DEFAULT_JUDGE_MODEL = "llama-3.3-70b-versatile"
+from llm_config import DEFAULT_MODEL as DEFAULT_JUDGE_MODEL, chat_json
 
 
 # =====================================================================
@@ -139,13 +139,12 @@ def judge_call(client, model, system_prompt, user_message, retries=2):
     last_err = None
     for attempt in range(retries + 1):
         try:
-            completion = client.chat.completions.create(
-                model=model,
-                messages=[
+            completion = chat_json(
+                client, model,
+                [
                     {"role": "system", "content": system_prompt},
                     {"role": "user",   "content": user_message},
                 ],
-                response_format={"type": "json_object"},
                 temperature=0.0,
                 max_tokens=300,
             )

@@ -1,4 +1,4 @@
-﻿# arxiv-graphrag
+# arxiv-graphrag
 
 Graph-augmented retrieval over **3,500 arXiv papers** on retrieval-augmented generation. Four retrievers compared with LLM-as-judge evaluation. The **dual_v2** prompt intervention closes a **+24.6 point faithfulness gap** without changing retrieval.
 
@@ -37,7 +37,7 @@ streamlit run app.py
 
 ## Tech Stack
 
-Python 3.11 · Streamlit · Neo4j 5.x (AuraDB Free in production) · BGE-base-en-v1.5 · Groq Llama-3.3-70B · Docker (HF Spaces) · $0 infrastructure cost
+Python 3.11 · Streamlit · Neo4j 5.x (AuraDB Free in production) · BGE-base-en-v1.5 · Groq gpt-oss-120b (`GROQ_MODEL` to override; Llama-3.3-70B was retired by Groq on 16 Aug 2026) · Docker (HF Spaces) · $0 infrastructure cost
 
 ## Author
 

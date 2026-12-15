@@ -10,7 +10,7 @@ from groq import Groq
 load_dotenv()
 client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-MODEL = "llama-3.3-70b-versatile"
+from llm_config import DEFAULT_MODEL as MODEL, chat_json
 CACHE_DIR = Path("data/extractions/llm_cache")
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -85,15 +85,14 @@ def cache_path(paper_id: str) -> Path:
 def call_llm(system: str, user: str, retries: int = 2) -> dict | None:
     for attempt in range(retries + 1):
         try:
-            resp = client.chat.completions.create(
-                model=MODEL,
-                messages=[
+            resp = chat_json(
+                client, MODEL,
+                [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
                 temperature=0.1,
                 max_tokens=1000,
-                response_format={"type": "json_object"},
             )
             return json.loads(resp.choices[0].message.content)
         except json.JSONDecodeError as e:

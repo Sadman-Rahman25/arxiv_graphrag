@@ -22,7 +22,7 @@ ANSWERS_FILE = Path("eval/generated_answers.jsonl")
 JUDGE_CACHE  = Path("eval/judge_cache.jsonl")
 RESULTS_DIR  = Path("eval/results")
 
-JUDGE_MODEL = "llama-3.3-70b-versatile"
+from llm_config import DEFAULT_MODEL as JUDGE_MODEL  # pass --judge-model llama-3.3-70b-versatile to read pre-Aug-2026 caches
 
 
 def load_jsonl(path):

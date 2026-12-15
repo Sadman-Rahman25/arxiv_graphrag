@@ -832,7 +832,7 @@ def run_live_query(question, retriever: str, top_k: int = 10) -> dict:
         papers_block = build_papers_block(driver, results, lookup)
         parsed = gen_v2(
             rt["groq"],
-            os.getenv("DUAL_V2_MODEL", "llama-3.3-70b-versatile"),
+            os.getenv("DUAL_V2_MODEL") or os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b",
             question,
             papers_block,
         )

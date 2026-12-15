@@ -2,7 +2,7 @@
 
 Usage:
     python src/ask.py "your question here"
-    python src/ask.py "question" --top-k 10 --model llama-3.3-70b-versatile
+    python src/ask.py "question" --top-k 10 --model openai/gpt-oss-120b
     python src/ask.py "question" --no-cache
 
 Pipeline:

@@ -13,7 +13,7 @@ expected_facts are in the cache. Partial judging shows '—'.
 CLI:
   python src/cross_retriever_comparison.py
   python src/cross_retriever_comparison.py --retrievers dual,vector
-  python src/cross_retriever_comparison.py --judge-model llama-3.3-70b-versatile
+  python src/cross_retriever_comparison.py --judge-model openai/gpt-oss-120b
   python src/cross_retriever_comparison.py --facts-file eval/expected_facts.jsonl
   python src/cross_retriever_comparison.py --debug
 """
@@ -46,7 +46,7 @@ FACTS_CANDIDATES = [
 ]
 
 DEFAULT_RETRIEVERS = ["dual", "vector", "graph", "dual_v2"]
-DEFAULT_JUDGE_MODEL = "llama-3.3-70b-versatile"
+from llm_config import DEFAULT_MODEL as DEFAULT_JUDGE_MODEL
 
 
 # ---------- EXACT replicas of eval_answers.py (byte-for-byte) ----------
